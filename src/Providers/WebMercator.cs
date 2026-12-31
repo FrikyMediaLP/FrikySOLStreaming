@@ -21,6 +21,18 @@ namespace FrikySOLStreaming
             if (double.IsNaN(latitude) || latitude < MinLatitude || latitude > MaxLatitude || double.IsNaN(longitude) || double.IsInfinity(longitude)) return null;
 
             int zoom = MaxZoom;
+            var position = Project(latitude, longitude, zoom);
+            int x = (int)Math.Floor(position.X);
+            int y = (int)Math.Floor(position.Y);
+
+            // Keep the exact north and south edges inside the first and last rows.
+            y = Math.Max(0, Math.Min(y, (1 << zoom) - 1));
+
+            return (zoom, x, y);
+        }
+
+        public virtual (double X, double Y) Project(double latitude, double longitude, int zoom)
+        {
             int tilesPerSide = 1 << zoom;
 
             // X runs east from the date line. Wrap longitudes into one trip around Earth.
@@ -32,13 +44,17 @@ namespace FrikySOLStreaming
             double mercator = Math.Log(Math.Tan(radians) + 1d / Math.Cos(radians));
             double v = (1d - mercator / Math.PI) / 2d;
 
-            int x = (int)Math.Floor(u * tilesPerSide);
-            int y = (int)Math.Floor(v * tilesPerSide);
+            return (u * tilesPerSide, v * tilesPerSide);
+        }
 
-            // Keep the exact north and south edges inside the first and last rows.
-            y = Math.Max(0, Math.Min(y, tilesPerSide - 1));
+        public virtual (double Latitude, double Longitude) GetTileCenter((int Zoom, int X, int Y) tile)
+        {
+            int tilesPerSide = 1 << tile.Zoom;
+            double longitude = (tile.X + 0.5d) / tilesPerSide * 360d - 180d;
+            double mercator = Math.PI * (1d - 2d * (tile.Y + 0.5d) / tilesPerSide);
+            double latitude = Math.Atan(Math.Sinh(mercator)) * 180d / Math.PI;
 
-            return (zoom, x, y);
+            return (latitude, longitude);
         }
     }
 }

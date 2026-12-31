@@ -7,6 +7,7 @@ namespace FrikySOLStreaming
     internal class TileSelector : MonoBehaviour
     {
         private readonly WebMercator provider = new EoxCloudlessProvider();
+        private readonly TileRenderer tileRenderer = new TileRenderer();
         private (int Zoom, int X, int Y)? currentTile;
         private TileRequest currentRequest;
         internal Texture2D CurrentTexture { get; private set; }
@@ -55,8 +56,19 @@ namespace FrikySOLStreaming
             currentRequest = null;
         }
 
+        internal void LateUpdate()
+        {
+            if (CurrentTexture == null || !currentTile.HasValue || MapView.MapIsEnabled) return;
+
+            var body = FlightGlobals.currentMainBody;
+            if (body == null || body.bodyName != "Earth") return;
+
+            tileRenderer.Draw(body, provider, currentTile.Value, CurrentTexture);
+        }
+
         internal void OnDestroy()
         {
+            tileRenderer.Clear();
             TileCache.Clear();
         }
     }

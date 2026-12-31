@@ -43,9 +43,28 @@ jobs:
       - name: Build release
         run: dotnet build FrikySOLStreaming.csproj -c Release "-p:KSPRoot=$env:RUNNER_TEMP\KSP"
 
+      - name: Generate changelog from commits
+        run: |
+          $repo = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          $previous = git describe --tags --abbrev=0 --always --match 'v[0-9]*' HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Could not check previous release tags." }
+
+          # Before the first release, git describe returns a commit hash.
+          $range = 'HEAD'
+          $link = "$repo/commits/$env:GITHUB_SHA"
+          if ($previous -like 'v*') {
+            $range = "$previous..HEAD"
+            $link = "$repo/compare/$previous...$env:GITHUB_SHA"
+          }
+
+          $changes = git log --reverse "--format=- %s ([%h]($repo/commit/%H))" $range --
+          if ($LASTEXITCODE -ne 0) { throw "Could not read the commit history." }
+          @('## Changes', '') + $changes + @('', "[Full changelog]($link)") |
+            Set-Content -LiteralPath "$env:RUNNER_TEMP\changelog.txt" -Encoding utf8
+
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $zip = "bin/FrikySOLStreaming-$env:VERSION.zip"
-          gh release create "v$env:VERSION" $zip --target $env:GITHUB_SHA --draft --generate-notes --title "FrikySOLStreaming $env:VERSION"
+          gh release create "v$env:VERSION" $zip --target $env:GITHUB_SHA --draft --notes-file "$env:RUNNER_TEMP\changelog.txt" --title "FrikySOLStreaming $env:VERSION"

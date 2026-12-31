@@ -1,0 +1,13 @@
+{
+  "identifier": "FrikySOLStreaming",
+  "name": "FrikySOLStreaming",
+  "author": "Tim Klenk",
+  "abstract": "Streams satellite imagery onto the Sol terrain",
+  "description": "Requires Sol at real scale and an internet connection for new tiles. Windows only.",
+  "license": "restricted",
+  "$kref": "#/ckan/github/FrikyMediaLP/FrikySOLStreaming/asset_match/^FrikySOLStreaming-.*\\.zip$",
+  "$vref": "#/ckan/ksp-avc",
+  "tags": [ "plugin", "graphics" ],
+  "depends": [ { "name": "Sol-Configs" } ],
+  "install": [ { "file": "GameData/FrikySOLStreaming", "install_to": "GameData" } ]
+}

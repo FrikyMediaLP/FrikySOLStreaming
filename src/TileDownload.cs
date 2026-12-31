@@ -10,7 +10,7 @@ namespace FrikySOLStreaming
     {
         internal const int MaxBytes = 1024 * 1024;
         private const int TimeoutMs = 12000;
-        private const string UserAgent = "FrikySOLStreaming/0.1";
+        private static readonly string UserAgent = "FrikySOLStreaming/" + typeof(TileDownload).Assembly.GetName().Version.ToString(3);
 
         internal static byte[] Get(string url)
         {

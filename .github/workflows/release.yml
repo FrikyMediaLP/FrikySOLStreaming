@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = dotnet msbuild FrikySOLStreaming.csproj -getProperty:Version -nologo | Select-Object -Last 1
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Could not read the project version."
+          }
+
+          $tag = "v$version"
+          $releases = gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw "Could not check existing releases." }
+          if ($tag -in $releases -or (git tag --list $tag)) {
+            throw "A tag or release already exists for $tag."
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Download KSP 1.12.5 compile references
+        run: |
+          $url = 'https://raw.githubusercontent.com/KSPModdingLibs/KSPLibs/a273edd8caf3301f3449b3a3c9ad270d7dc3ea7f/KSP-1.12.5.zip'
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\KSP.zip"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\KSP.zip" -DestinationPath "$env:RUNNER_TEMP\KSP"
+
+      - name: Build release
+        run: dotnet build FrikySOLStreaming.csproj -c Release "-p:KSPRoot=$env:RUNNER_TEMP\KSP"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "bin/FrikySOLStreaming-$env:VERSION.zip"
+          gh release create "v$env:VERSION" $zip --target $env:GITHUB_SHA --draft --generate-notes --title "FrikySOLStreaming $env:VERSION"

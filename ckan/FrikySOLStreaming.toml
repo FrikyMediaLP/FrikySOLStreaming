@@ -1,0 +1,18 @@
+identifier = "FrikySOLStreaming"
+name = "FrikySOLStreaming"
+abstract = "Streams satellite imagery onto the Sol terrain"
+tags = ["plugin", "graphics"]
+license = "restricted" # MITNC-1.0
+authors = ["Tim Klenk"]
+ksp_version = "1.12.5"
+repo = "FrikyMediaLP/FrikySOLStreaming"
+asset_match = "FrikySOLStreaming-.*\\.zip"
+
+[resources]
+
+[[install]]
+file = "GameData/FrikySOLStreaming"
+install_to = "GameData"
+
+[dependencies]
+Sol-Configs = "*"

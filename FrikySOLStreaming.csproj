@@ -3,13 +3,33 @@
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <VersionMajor>1</VersionMajor>
+    <VersionMinor>0</VersionMinor>
+    <VersionPatch>0</VersionPatch>
+    <Version>$(VersionMajor).$(VersionMinor).$(VersionPatch)</Version>
+    <Authors>Tim Klenk</Authors>
+    <Copyright>Copyright (c) 2026 $(Authors)</Copyright>
+    <Description>Streams satellite imagery onto the Sol terrain</Description>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+
     <Managed>$(KSPRoot)\KSP_x64_Data\Managed</Managed>
-    <OutputPath>bin\$(Configuration)\GameData\FrikySOLStreaming\Plugins\</OutputPath>
+    <ModDir>GameData\$(AssemblyName)</ModDir>
+    <OutputPath>bin\$(Configuration)\$(ModDir)\Plugins\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="License" Value="LicenseRef-MITNC-1.0" />
+    <AssemblyAttribute Include="KSPAssembly">
+      <_Parameter1>$(AssemblyName)</_Parameter1>
+      <_Parameter2>$(VersionMajor)</_Parameter2>
+      <_Parameter2_TypeName>System.Int32</_Parameter2_TypeName>
+      <_Parameter3>$(VersionMinor)</_Parameter3>
+      <_Parameter3_TypeName>System.Int32</_Parameter3_TypeName>
+      <_Parameter4>$(VersionPatch)</_Parameter4>
+      <_Parameter4_TypeName>System.Int32</_Parameter4_TypeName>
+    </AssemblyAttribute>
     <EmbeddedResource Include="src\Textures\icon.png" LogicalName="icon.png" />
   </ItemGroup>
 
@@ -23,5 +43,20 @@
 
   <Target Name="CheckKSPRoot" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">
     <Error Text="KSP installation not found. Copy Environment.example.props to Environment.props and set KSPRoot to your KSP installation folder." />
+  </Target>
+
+  <Target Name="CopyToGameData" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <AvcVersion>{
+  "NAME": "$(AssemblyName)",
+  "VERSION": { "MAJOR": $(VersionMajor), "MINOR": $(VersionMinor), "PATCH": $(VersionPatch) },
+  "KSP_VERSION": { "MAJOR": 1, "MINOR": 12, "PATCH": 5 }
+}</AvcVersion>
+    </PropertyGroup>
+    <WriteLinesToFile File="bin\Release\$(ModDir)\$(AssemblyName).version" Lines="$(AvcVersion)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Copy SourceFiles="LICENSE" DestinationFolder="bin\Release\$(ModDir)" />
+    <Copy SourceFiles="LICENSE;bin\Release\$(ModDir)\$(AssemblyName).version" DestinationFolder="$(ModDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDir)\Plugins" />
+    <ZipDirectory SourceDirectory="bin\Release" DestinationFile="bin\$(AssemblyName)-$(Version).zip" Overwrite="true" />
   </Target>
 </Project>

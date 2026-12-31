@@ -17,6 +17,7 @@ namespace FrikySOLStreaming
         private readonly int tileSize;
         private RenderTexture image;
         private bool[,] ready;
+        private bool tinted;
 
         internal TileLayer(int zoom, int tileSize)
         {
@@ -26,6 +27,16 @@ namespace FrikySOLStreaming
 
             Material = new Material(Shader.Find("Legacy Shaders/Transparent/Cutout/Diffuse"));
             Material.renderQueue = 2450 + zoom;
+        }
+
+        internal void SetDebug(bool enabled)
+        {
+            if (tinted == enabled) return;
+
+            tinted = enabled;
+
+            // Spread neighbouring zoom levels around the color wheel.
+            Material.color = enabled ? Color.HSVToRGB(Mathf.Repeat(Zoom * 0.38f, 1f), 0.7f, 1f) : Color.white;
         }
 
         internal bool Move(double u, double v, int radius)

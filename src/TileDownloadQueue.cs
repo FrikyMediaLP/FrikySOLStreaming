@@ -73,7 +73,7 @@ namespace FrikySOLStreaming
             if (IsPaused(provider)) return;
 
             ResumeAt[provider.Id] = Time.realtimeSinceStartup + 60f;
-            Debug.LogWarning($"[FrikySOLStreaming] Pausing {provider.Id} downloads for 60 seconds. {reason}");
+            if (StreamingSettings.DebugEnabled) Debug.LogWarning($"[FrikySOLStreaming] Pausing {provider.Id} downloads for 60 seconds. {reason}");
         }
 
         internal static void Clear()

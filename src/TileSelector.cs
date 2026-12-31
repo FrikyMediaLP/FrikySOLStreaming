@@ -7,14 +7,10 @@ namespace FrikySOLStreaming
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     internal class TileSelector : MonoBehaviour
     {
-        // Radii are in tiles on either side of the nearest grid intersection.
-        private const int GroundRadius = 2;
-        private const int MaxRadius = 10;
-        private const double AltitudeScale = 6000d;
-        private const int RadiusDropPerZoom = 1;
-        private const double MinDistance = 10000d;
         private const int MaxRequests = 8;
 
+        private readonly StreamingSettings settings = new StreamingSettings();
+        private StreamingWindow window;
         private readonly WebMercator provider = new EoxCloudlessProvider();
         private readonly TileRenderer tileRenderer = new TileRenderer();
         private readonly List<TileLayer> layers = new List<TileLayer>();
@@ -24,13 +20,15 @@ namespace FrikySOLStreaming
 
         internal void Start()
         {
-            Debug.Log("[FrikySOLStreaming] Flight plugin loaded.");
+            settings.Load(provider.TileSize);
+            window = new StreamingWindow(settings);
+            if (StreamingSettings.DebugEnabled) Debug.Log("[FrikySOLStreaming] Flight plugin loaded.");
         }
 
         internal void Update()
         {
             var vessel = FlightGlobals.ready && FlightGlobals.fetch != null ? FlightGlobals.ActiveVessel : null;
-            if (vessel == null || vessel.orbitDriver == null || vessel.orbit == null || vessel.mainBody?.bodyName != "Earth" || vessel.mainBody.pqsController == null || !vessel.mainBody.pqsController.isActive || MapView.MapIsEnabled || !provider.GetTile(vessel.latitude, vessel.longitude).HasValue)
+            if (!settings.Enabled || vessel == null || vessel.orbitDriver == null || vessel.orbit == null || vessel.mainBody?.bodyName != "Earth" || vessel.mainBody.pqsController == null || !vessel.mainBody.pqsController.isActive || MapView.MapIsEnabled || !provider.GetTile(vessel.latitude, vessel.longitude).HasValue)
             {
                 if (layers.Count > 0) ClearLayers();
                 return;
@@ -51,12 +49,12 @@ namespace FrikySOLStreaming
         {
             double altitude = Math.Max(0d, vessel.altitude);
             double radius = vessel.mainBody.Radius;
-            horizon = Math.Max(MinDistance / radius, Math.Acos(radius / (radius + altitude)));
+            horizon = Math.Max(settings.MinDistanceKm * 1000d / radius, Math.Acos(radius / (radius + altitude)));
 
             // Mercator stretches distances toward the poles. Use the far side of the visible area.
             double latitude = Math.Min(Math.Abs(vessel.latitude) * Math.PI / 180d + horizon, provider.MaxLatitude * Math.PI / 180d);
             double extent = horizon / (2d * Math.PI * Math.Cos(latitude));
-            int detailRadius = Math.Min(MaxRadius, GroundRadius + (int)Math.Sqrt(altitude / AltitudeScale));
+            int detailRadius = Math.Min(settings.MaxRadius, settings.GroundRadius + (int)Math.Sqrt(altitude / (settings.AltitudeScaleKm * 1000d)));
             int count = 0;
             bool changed = false;
 
@@ -67,7 +65,8 @@ namespace FrikySOLStreaming
                 }
 
                 var layer = layers[count];
-                int range = Math.Max(GroundRadius, detailRadius - count * RadiusDropPerZoom);
+                layer.SetDebug(StreamingSettings.DebugEnabled);
+                int range = Math.Max(settings.GroundRadius, detailRadius - count * settings.RadiusDropPerZoom);
                 changed |= layer.Move(u, v, range);
                 count++;
 
@@ -172,7 +171,7 @@ namespace FrikySOLStreaming
 
         internal void LateUpdate()
         {
-            if (layers.Count == 0 || MapView.MapIsEnabled) return;
+            if (!settings.Enabled || layers.Count == 0 || MapView.MapIsEnabled) return;
 
             var vessel = FlightGlobals.fetch?.activeVessel;
             if (vessel?.mainBody?.bodyName != "Earth") return;
@@ -199,6 +198,7 @@ namespace FrikySOLStreaming
 
         internal void OnDestroy()
         {
+            window?.Destroy();
             ClearLayers();
             TileCache.Clear();
         }

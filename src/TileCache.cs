@@ -22,7 +22,7 @@ namespace FrikySOLStreaming
                 Order.Remove(request.Key);
                 Order.AddLast(request.Key);
 
-                Debug.Log($"[FrikySOLStreaming] Memory hit {request.Key}");
+                if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Memory hit {request.Key}");
 
                 request.Texture = Task.FromResult(cached);
                 return request;
@@ -56,7 +56,7 @@ namespace FrikySOLStreaming
                     }
                     catch (Exception error)
                     {
-                        Debug.LogWarning($"[FrikySOLStreaming] Could not load {request.Key}. {error.Message}");
+                        if (StreamingSettings.DebugEnabled) Debug.LogWarning($"[FrikySOLStreaming] Could not load {request.Key}. {error.Message}");
                     }
 
                     request.RetryAt = Time.realtimeSinceStartup + 30f;
@@ -101,7 +101,7 @@ namespace FrikySOLStreaming
 
                 if (cached != null)
                 {
-                    Debug.Log($"[FrikySOLStreaming] Disk hit {key}");
+                    if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Disk hit {key}");
                     return cached;
                 }
             }
@@ -118,7 +118,7 @@ namespace FrikySOLStreaming
                 return null;
             }
 
-            Debug.Log($"[FrikySOLStreaming] Downloaded {key}");
+            if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Downloaded {key}");
 
             try
             {
@@ -126,7 +126,7 @@ namespace FrikySOLStreaming
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                Debug.LogWarning($"[FrikySOLStreaming] Could not cache {key}. {error.Message}");
+                if (StreamingSettings.DebugEnabled) Debug.LogWarning($"[FrikySOLStreaming] Could not cache {key}. {error.Message}");
             }
 
             return texture;

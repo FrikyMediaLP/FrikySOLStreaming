@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="Environment.props" Condition="'$(KSPRoot)' == '' and Exists('Environment.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <Managed>$(KSPRoot)\KSP_x64_Data\Managed</Managed>
+    <OutputPath>bin\$(Configuration)\GameData\FrikySOLStreaming\Plugins\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(Managed)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(Managed)\UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckKSPRoot" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Managed)\Assembly-CSharp.dll')">
+    <Error Text="KSP installation not found. Copy Environment.example.props to Environment.props and set KSPRoot to your KSP installation folder." />
+  </Target>
+</Project>

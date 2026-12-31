@@ -63,7 +63,7 @@ namespace FrikySOLStreaming
             }
         }
 
-        private static bool IsPaused(WebMercator provider)
+        internal static bool IsPaused(WebMercator provider)
         {
             return ResumeAt.TryGetValue(provider.Id, out float until) && Time.realtimeSinceStartup < until;
         }

@@ -1,0 +1,148 @@
+using System;
+using UnityEngine;
+
+namespace FrikySOLStreaming
+{
+    // One square of imagery at a single zoom. Its rows run north, unlike the provider's Y.
+    internal class TileLayer
+    {
+        internal readonly int Zoom;
+        internal readonly int World;
+        internal readonly Material Material;
+        internal int Left { get; private set; }
+        internal int Bottom { get; private set; }
+        internal int Size { get; private set; }
+        internal int Count { get; private set; }
+
+        private readonly int tileSize;
+        private RenderTexture image;
+        private bool[,] ready;
+
+        internal TileLayer(int zoom, int tileSize)
+        {
+            Zoom = zoom;
+            World = 1 << zoom;
+            this.tileSize = tileSize;
+
+            Material = new Material(Shader.Find("Legacy Shaders/Transparent/Cutout/Diffuse"));
+            Material.renderQueue = 2450 + zoom;
+        }
+
+        internal bool Move(double u, double v, int radius)
+        {
+            int size = Math.Min(World, 2 * radius);
+            int left = (int)Math.Floor(u * World + 0.5d) - size / 2;
+            int bottom = Mathf.Clamp((int)Math.Floor(v * World + 0.5d) - size / 2, 0, World - size);
+            bool valid = image != null && image.IsCreated();
+            if (valid && left == Left && bottom == Bottom && size == Size) return false;
+
+            // Transparent outer pixels keep the cutout shader from stretching the last tile.
+            int pixels = size * tileSize + 2;
+            var next = RenderTexture.GetTemporary(pixels, pixels, 0, RenderTextureFormat.ARGB32);
+            next.wrapMode = TextureWrapMode.Clamp;
+            var previous = RenderTexture.active;
+            RenderTexture.active = next;
+            GL.Clear(false, true, Color.clear);
+            RenderTexture.active = previous;
+
+            var retained = new bool[size, size];
+            Count = 0;
+            if (valid)
+            {
+                int dx = Left - left;
+                if (dx > World / 2) dx -= World;
+                if (dx < -World / 2) dx += World;
+                int dy = Bottom - bottom;
+                int x = Math.Max(0, -dx);
+                int y = Math.Max(0, -dy);
+                int width = Math.Min(Size, size - dx) - x;
+                int height = Math.Min(Size, size - dy) - y;
+
+                if (width > 0 && height > 0)
+                {
+                    Graphics.CopyTexture(image, 0, 0, 1 + x * tileSize, 1 + y * tileSize, width * tileSize, height * tileSize, next, 0, 0, 1 + (x + dx) * tileSize, 1 + (y + dy) * tileSize);
+
+                    for (int i = x; i < x + width; i++) {
+                        for (int j = y; j < y + height; j++)
+                        {
+                            if (!ready[i, j]) continue;
+
+                            retained[i + dx, j + dy] = true;
+                            Count++;
+                        }
+                    }
+                }
+            }
+
+            if (image != null) RenderTexture.ReleaseTemporary(image);
+
+            Left = left;
+            Bottom = bottom;
+            Size = size;
+            ready = retained;
+            image = next;
+            Material.mainTexture = image;
+            return true;
+        }
+
+        internal bool Ready(int x, int y) => ready[x, y];
+
+        internal bool Covers(Vector2 min, Vector2 max)
+        {
+            if (min.x < 0 || min.y < 0 || max.x > Size || max.y > Size) return false;
+            if (Count == Size * Size) return true;
+
+            for (int x = (int)min.x; x < max.x; x++)
+            {
+                for (int y = (int)min.y; y < max.y; y++)
+                {
+                    if (!ready[x, y]) return false;
+                }
+            }
+
+            return true;
+        }
+
+        internal Vector4 TextureTransform(Vector2 offset)
+        {
+            float scale = (float)tileSize / image.width;
+            float border = 1f / image.width;
+            return new Vector4(World * scale, World * scale, offset.x * scale + border, offset.y * scale + border);
+        }
+
+        internal bool Contains((int Zoom, int X, int Y) tile)
+        {
+            int x = (tile.X - Left + World) % World;
+            int y = World - 1 - tile.Y - Bottom;
+            return x < Size && y >= 0 && y < Size;
+        }
+
+        internal void Paint((int Zoom, int X, int Y) tile, Texture2D texture)
+        {
+            int x = (tile.X - Left + World) % World;
+            int y = World - 1 - tile.Y - Bottom;
+            if (ready[x, y]) return;
+
+            var previous = RenderTexture.active;
+            var temp = RenderTexture.GetTemporary(tileSize, tileSize, 0, RenderTextureFormat.ARGB32);
+            try
+            {
+                Graphics.Blit(texture, temp);
+                Graphics.CopyTexture(temp, 0, 0, 0, 0, tileSize, tileSize, image, 0, 0, 1 + x * tileSize, 1 + y * tileSize);
+                ready[x, y] = true;
+                Count++;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(temp);
+            }
+        }
+
+        internal void Clear()
+        {
+            if (image != null) RenderTexture.ReleaseTemporary(image);
+            UnityEngine.Object.Destroy(Material);
+        }
+    }
+}

@@ -25,6 +25,7 @@ namespace FrikySOLStreaming
 
         private readonly int tileSize;
         private readonly TileEdgeBlend blend;
+        private readonly Material twilight;
         private RenderTexture image;
         private Cell[,] tiles;
         private bool tinted;
@@ -49,6 +50,24 @@ namespace FrikySOLStreaming
             if (blend != null) Material.SetFloat("_Cutoff", 0.99f);
 
             Material.renderQueue = 2450 + zoom;
+
+            // The daylight cutout shader only supports fully opaque or discarded pixels.
+            var shader = Shader.Find("Legacy Shaders/Transparent/Diffuse");
+            if (shader != null && shader.isSupported) {
+                twilight = new Material(shader);
+                twilight.renderQueue = 3000 + zoom;
+            }
+        }
+
+        internal Material GetMaterial(float opacity, MaterialPropertyBlock properties)
+        {
+            if (opacity >= 1f || twilight == null) return Material;
+
+            var color = Material.color;
+            color.a = opacity;
+            properties.SetColor("_Color", color);
+            properties.SetTexture("_MainTex", Material.mainTexture);
+            return twilight;
         }
 
         internal void SetDebug(bool enabled)
@@ -231,6 +250,7 @@ namespace FrikySOLStreaming
         {
             blend?.Clear();
             if (image != null) RenderTexture.ReleaseTemporary(image);
+            UnityEngine.Object.Destroy(twilight);
             UnityEngine.Object.Destroy(Material);
         }
     }

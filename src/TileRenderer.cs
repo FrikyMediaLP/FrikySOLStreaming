@@ -17,17 +17,20 @@ namespace FrikySOLStreaming
         private readonly Stopwatch buildTime = new Stopwatch();
         private MaterialPropertyBlock properties;
         private Vector3d center;
+        private Vector3d sunDirection;
         private double radius;
 
         internal void Draw(Vessel vessel, WebMercator provider, List<TileLayer> layers, double horizon)
         {
             var body = vessel.mainBody;
             var terrain = body.pqsController;
-            if (terrain == null || !terrain.isActive || terrain.quads == null) return;
+            var sun = Planetarium.fetch?.Sun;
+            if (terrain == null || !terrain.isActive || terrain.quads == null || sun == null) return;
 
             if (properties == null) properties = new MaterialPropertyBlock();
 
             center = body.GetRelSurfaceNVector(vessel.latitude, vessel.longitude);
+            sunDirection = body.GetRelSurfacePosition(sun.position).normalized;
             radius = horizon;
             buildTime.Reset();
 
@@ -73,6 +76,12 @@ namespace FrikySOLStreaming
             if (!quad.isVisible || !quad.isBuilt || quad.mesh == null || !quad.mesh.isReadable || quad.mesh.vertexCount == 0) return;
             if (quad.meshRenderer == null || !quad.meshRenderer.enabled) return;
 
+            // The ground can be dark while the vessel is still in sunlight.
+            // Fade from SOL to streamed imagery as the Sun rises from 0 to about 6 degrees.
+            double sunHeight = Vector3d.Dot(quad.positionPlanetRelative, sunDirection);
+            if (sunHeight <= 0d) return;
+            float opacity = Mathf.SmoothStep(0f, 1f, (float)sunHeight / 0.1f);
+
             // KSP reuses quads and stitches their edges when neighbouring detail levels change.
             if (!meshes.TryGetValue(quad, out var cached) || cached.Source != quad.mesh ||
                 cached.Center != quad.positionPlanetRelative || cached.Edges != quad.edgeState)
@@ -105,8 +114,10 @@ namespace FrikySOLStreaming
                 if (max.x <= 0f || min.x >= layer.Size || max.y <= 0f || min.y >= layer.Size) continue;
 
                 // Finer layers draw last. A missing tile leaves the coarser imagery visible.
+                properties.Clear();
                 properties.SetVector("_MainTex_ST", layer.TextureTransform(offset));
-                Graphics.DrawMesh(cached.Overlay, matrix, layer.Material, quad.gameObject.layer, null, 0, properties, ShadowCastingMode.Off, receiveShadows: true);
+                var material = layer.GetMaterial(opacity, properties);
+                Graphics.DrawMesh(cached.Overlay, matrix, material, quad.gameObject.layer, null, 0, properties, ShadowCastingMode.Off, receiveShadows: true);
 
                 if (layer.Covers(min, max)) break;
             }

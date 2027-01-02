@@ -212,10 +212,14 @@ namespace FrikySOLStreaming
 
         internal void LateUpdate()
         {
-            if (!settings.Enabled || layers.Count == 0 || MapView.MapIsEnabled) return;
+            if (layers.Count == 0) return;
 
             var vessel = FlightGlobals.fetch?.activeVessel;
-            if (vessel?.mainBody?.bodyName != "Earth") return;
+            if (!settings.Enabled || MapView.MapIsEnabled || vessel?.mainBody?.bodyName != "Earth")
+            {
+                tileRenderer.Clear();
+                return;
+            }
 
             // Finish the coarser imagery before using it to blend the next level's edges.
             int baseIndex = layers[0].Zoom - eox.MaxZoom;
@@ -246,6 +250,11 @@ namespace FrikySOLStreaming
             TileDownloadQueue.Update();
             layers.Clear();
             missing.Clear();
+            tileRenderer.Clear();
+        }
+
+        internal void OnDisable()
+        {
             tileRenderer.Clear();
         }
 

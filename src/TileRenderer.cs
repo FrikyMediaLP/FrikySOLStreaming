@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
-using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace FrikySOLStreaming
@@ -12,10 +11,15 @@ namespace FrikySOLStreaming
         private const int MeshBudgetMs = 2;
         private readonly Dictionary<PQ, TileMesh> meshes = new Dictionary<PQ, TileMesh>();
         private readonly List<PQ> unused = new List<PQ>();
+        private readonly List<(PQ Quad, float Opacity, TileMesh Fallback)> deferred = new List<(PQ, float, TileMesh)>();
+        private readonly Plane[] view = new Plane[6];
         private readonly List<Vector3> vertices = new List<Vector3>();
         private readonly List<Vector2> uv = new List<Vector2>();
         private readonly Stopwatch buildTime = new Stopwatch();
-        private MaterialPropertyBlock properties;
+        private readonly List<Material> materials = new List<Material>();
+        private readonly List<MaterialPropertyBlock> properties = new List<MaterialPropertyBlock>();
+        private bool hasCamera;
+        private Vector3 cameraPosition;
         private Vector3d center;
         private Vector3d sunDirection;
         private double radius;
@@ -25,10 +29,16 @@ namespace FrikySOLStreaming
             var body = vessel.mainBody;
             var terrain = body.pqsController;
             var sun = Planetarium.fetch?.Sun;
-            if (terrain == null || !terrain.isActive || terrain.quads == null || sun == null) return;
+            if (terrain == null || !terrain.isActive || terrain.quads == null || sun == null)
+            {
+                Clear();
+                return;
+            }
 
-            if (properties == null) properties = new MaterialPropertyBlock();
-
+            var camera = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
+            hasCamera = camera != null;
+            if (hasCamera) GeometryUtility.CalculateFrustumPlanes(camera, view);
+            cameraPosition = hasCamera ? camera.transform.position : vessel.transform.position;
             center = body.GetRelSurfaceNVector(vessel.latitude, vessel.longitude);
             sunDirection = body.GetRelSurfacePosition(sun.position).normalized;
             radius = horizon;
@@ -37,6 +47,19 @@ namespace FrikySOLStreaming
             foreach (var quad in terrain.quads) {
                 DrawQuad(quad, body, provider, layers);
             }
+
+            // Spend the remaining budget on edge changes and patches outside the camera view.
+            foreach (var patch in deferred)
+            {
+                if (buildTime.ElapsedMilliseconds < MeshBudgetMs) {
+                    DrawLayers(RebuildMesh(patch.Quad, body, provider), layers, patch.Opacity);
+                }
+                else if (patch.Fallback != null) {
+                    DrawLayers(patch.Fallback, layers, patch.Opacity);
+                }
+            }
+
+            deferred.Clear();
 
             foreach (var entry in meshes)
             {
@@ -47,7 +70,7 @@ namespace FrikySOLStreaming
 
             foreach (var quad in unused)
             {
-                Object.Destroy(meshes[quad].Overlay);
+                meshes[quad].Clear();
                 meshes.Remove(quad);
             }
 
@@ -82,26 +105,34 @@ namespace FrikySOLStreaming
             if (sunHeight <= 0d) return;
             float opacity = Mathf.SmoothStep(0f, 1f, (float)sunHeight / 0.1f);
 
-            // KSP reuses quads and stitches their edges when neighbouring detail levels change.
-            if (!meshes.TryGetValue(quad, out var cached) || cached.Source != quad.mesh ||
-                cached.Center != quad.positionPlanetRelative || cached.Edges != quad.edgeState)
+            // An edge stitch can wait, but KSP also reuses quads for completely different locations.
+            if (meshes.TryGetValue(quad, out var cached) && cached.Renderer != null &&
+                cached.Source == quad.mesh && cached.Center == quad.positionPlanetRelative)
             {
-                if (buildTime.ElapsedMilliseconds >= MeshBudgetMs) return;
-
-                buildTime.Start();
-                if (cached != null) {
-                    Object.Destroy(cached.Overlay);
+                if (cached.Edges == quad.edgeState) {
+                    DrawLayers(cached, layers, opacity);
+                } else {
+                    deferred.Add((quad, opacity, cached));
                 }
 
-                cached = ProjectMesh(quad, body, provider);
-                meshes[quad] = cached;
-                buildTime.Stop();
+                return;
             }
 
+            if (buildTime.ElapsedMilliseconds >= MeshBudgetMs) return;
+            if (hasCamera && !GeometryUtility.TestPlanesAABB(view, quad.meshRenderer.bounds))
+            {
+                deferred.Add((quad, opacity, null));
+                return;
+            }
+
+            DrawLayers(RebuildMesh(quad, body, provider), layers, opacity);
+        }
+
+        private void DrawLayers(TileMesh cached, List<TileLayer> layers, float opacity)
+        {
             cached.LastFrame = Time.frameCount;
 
-            // Draw just above the ground, using the terrain's current floating-origin transform.
-            var matrix = quad.meshRenderer.localToWorldMatrix * Matrix4x4.Translate((Vector3)quad.positionPlanetRelative * 0.2f);
+            materials.Clear();
             foreach (var layer in layers)
             {
                 if (layer.Count == 0) continue;
@@ -114,17 +145,21 @@ namespace FrikySOLStreaming
                 if (max.x <= 0f || min.x >= layer.Size || max.y <= 0f || min.y >= layer.Size) continue;
 
                 // Finer layers draw last. A missing tile leaves the coarser imagery visible.
-                properties.Clear();
-                properties.SetVector("_MainTex_ST", layer.TextureTransform(offset));
-                var material = layer.GetMaterial(opacity, properties);
-                Graphics.DrawMesh(cached.Overlay, matrix, material, quad.gameObject.layer, null, 0, properties, ShadowCastingMode.Off, receiveShadows: true);
+                if (materials.Count == properties.Count) properties.Add(new MaterialPropertyBlock());
+                var block = properties[materials.Count];
+                block.Clear();
+                block.SetVector("_MainTex_ST", layer.TextureTransform(offset));
+                materials.Add(layer.GetMaterial(opacity, block));
 
                 if (layer.Covers(min, max)) break;
             }
+
+            cached.SetLayers(materials, properties, cameraPosition);
         }
 
-        private TileMesh ProjectMesh(PQ quad, CelestialBody body, WebMercator provider)
+        private TileMesh RebuildMesh(PQ quad, CelestialBody body, WebMercator provider)
         {
+            buildTime.Start();
             quad.mesh.GetVertices(vertices);
             uv.Clear();
 
@@ -152,28 +187,33 @@ namespace FrikySOLStreaming
             }
 
             var mesh = Object.Instantiate(quad.mesh);
+            if (mesh.subMeshCount > 1) mesh.subMeshCount = 1;
             mesh.SetUVs(0, uv);
             mesh.UploadMeshData(true);
 
-            return new TileMesh
+            var replacement = new TileMesh(quad, mesh)
             {
-                Source = quad.mesh,
-                Overlay = mesh,
-                Center = quad.positionPlanetRelative,
-                Edges = quad.edgeState,
                 Origin = origin,
                 Min = min,
                 Max = max
             };
+
+            if (meshes.TryGetValue(quad, out var previous)) previous.Clear();
+            meshes[quad] = replacement;
+            buildTime.Stop();
+            return replacement;
         }
 
         internal void Clear()
         {
             foreach (var mesh in meshes.Values) {
-                Object.Destroy(mesh.Overlay);
+                mesh.Clear();
             }
 
             meshes.Clear();
+            deferred.Clear();
+            materials.Clear();
+            properties.Clear();
         }
     }
 }

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace FrikySOLStreaming
 {
@@ -31,14 +32,18 @@ namespace FrikySOLStreaming
                     return Read(stream.Read);
                 }
             }
-            catch (WebException error) when (error.Response is HttpWebResponse response && IsMissing((int)response.StatusCode))
+            catch (WebException error) when (error.Response is HttpWebResponse response)
             {
-                error.Response.Dispose();
-                return null;
+                using (response)
+                {
+                    int status = (int)response.StatusCode;
+                    if (IsNotAvailable(status)) return null;
+                    throw new TileHttpException(status, response.Headers[HttpResponseHeader.RetryAfter]);
+                }
             }
         }
 
-        private static bool IsMissing(int status) => status == 404 || status == 410;
+        private static bool IsNotAvailable(int status) => status == 404 || status == 410;
 
         private static byte[] Read(Func<byte[], int, int, int> read)
         {
@@ -62,6 +67,7 @@ namespace FrikySOLStreaming
         private const uint NoAuth = 0x00040000;
         private const uint NoUI = 0x00000200;
         private const uint StatusCode = 19 | 0x20000000;
+        private const uint RetryAfter = 36;
 
         private static byte[] GetWindows(string url)
         {
@@ -84,8 +90,14 @@ namespace FrikySOLStreaming
                 int size = sizeof(int);
                 if (!HttpQueryInfo(request, StatusCode, out int status, ref size, IntPtr.Zero))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
-                if (IsMissing(status)) return null;
-                if (status != 200) throw new IOException("HTTP " + status);
+                if (IsNotAvailable(status)) return null;
+                if (status != 200)
+                {
+                    var header = new StringBuilder(64);
+                    size = header.Capacity * sizeof(char);
+                    bool found = HttpQueryInfo(request, RetryAfter, header, ref size, IntPtr.Zero);
+                    throw new TileHttpException(status, found ? header.ToString() : null);
+                }
 
                 return Read((buffer, offset, length) =>
                 {
@@ -112,6 +124,9 @@ namespace FrikySOLStreaming
 
         [DllImport("wininet.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool HttpQueryInfo(IntPtr request, uint query, out int value, ref int size, IntPtr index);
+
+        [DllImport("wininet.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool HttpQueryInfo(IntPtr request, uint query, StringBuilder value, ref int size, IntPtr index);
 
         [DllImport("wininet.dll", SetLastError = true)]
         private static extern bool InternetReadFile(IntPtr request, [Out] byte[] buffer, int size, out int count);

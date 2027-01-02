@@ -30,7 +30,7 @@ namespace FrikySOLStreaming
 
             if (Pending.TryGetValue(request.Key, out var pending))
             {
-                pending.Wanted = true;
+                pending.Skipped = false;
                 return pending;
             }
 
@@ -45,21 +45,23 @@ namespace FrikySOLStreaming
             try
             {
                 string path = Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "FrikySOLStreaming", "PluginData", "TileCache", request.Key);
-
                 Texture2D texture = null;
-                while (request.Wanted && !request.FlightEnded)
+                float retryDelay = 2f;
+
+                while (!request.Skipped && !request.FlightEnded)
                 {
                     try
                     {
                         texture = await LoadTextureAsync(request, path);
-                        if (texture != null) break;
+                        if (texture != null || request.NotAvailable) break;
                     }
                     catch (Exception error)
                     {
                         if (StreamingSettings.DebugEnabled) Debug.LogWarning($"[FrikySOLStreaming] Could not load {request.Key}. {error.Message}");
                     }
 
-                    request.RetryAt = Time.realtimeSinceStartup + 30f;
+                    request.RetryAt = Math.Max(request.RetryAt, Time.realtimeSinceStartup + retryDelay);
+                    retryDelay = Math.Min(30f, retryDelay * 2f);
                 }
 
                 if (texture == null) return null;
@@ -93,30 +95,42 @@ namespace FrikySOLStreaming
         {
             string key = request.Key;
             var provider = request.Provider;
+            byte[] fallback = null;
 
             if (request.RetryAt == 0f)
             {
-                byte[] file = await Task.Run(() => ReadFile(path));
-                var cached = await DecodeAsync(request, file);
-
-                if (cached != null)
+                var file = await Task.Run(() => ReadFile(path, provider.CacheDuration));
+                if (file.Expired && !TileDownloadQueue.IsPaused(provider))
                 {
-                    if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Disk hit {key}");
-                    return cached;
+                    fallback = file.Data;
+                }
+                else
+                {
+                    var cached = await DecodeAsync(request, file.Data);
+                    if (cached != null)
+                    {
+                        if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Disk hit {key}");
+                        return cached;
+                    }
                 }
             }
 
-            if (!request.Wanted || request.FlightEnded) return null;
+            if (request.Skipped || request.FlightEnded) return null;
 
             byte[] data = await TileDownloadQueue.Enqueue(request);
-            if (data == null || request.FlightEnded) return null;
+            if (request.FlightEnded) return null;
 
             var texture = await DecodeAsync(request, data);
-            if (texture == null)
-            {
-                if (!request.FlightEnded) TileDownloadQueue.Pause(provider, "Invalid tile image or dimensions.");
-                return null;
+            if (request.FlightEnded) return null;
+
+            if (texture != null || request.NotAvailable) {
+                TileDownloadQueue.Succeeded(provider);
             }
+            else if (data != null) {
+                TileDownloadQueue.Failed(request, new InvalidDataException("Invalid tile image or dimensions."));
+            }
+
+            if (texture == null) return request.Skipped ? null : await DecodeAsync(request, fallback);
 
             if (StreamingSettings.DebugEnabled) Debug.Log($"[FrikySOLStreaming] Downloaded {key}");
 
@@ -153,16 +167,18 @@ namespace FrikySOLStreaming
             return null;
         }
 
-        private static byte[] ReadFile(string path)
+        private static (byte[] Data, bool Expired) ReadFile(string path, TimeSpan cacheDuration)
         {
             try
             {
                 var file = new FileInfo(path);
-                return file.Exists && file.Length <= TileDownload.MaxBytes ? File.ReadAllBytes(path) : null;
+                if (!file.Exists || file.Length > TileDownload.MaxBytes) return default;
+
+                return (File.ReadAllBytes(path), DateTime.UtcNow - file.LastWriteTimeUtc > cacheDuration);
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
-                return null;
+                return default;
             }
         }
 

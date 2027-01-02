@@ -1,3 +1,5 @@
+using System;
+
 namespace FrikySOLStreaming
 {
     internal class EoxCloudlessProvider : WebMercator
@@ -5,6 +7,7 @@ namespace FrikySOLStreaming
         public override string Id => "s2cloudless-2024_3857";
         public override int MaxZoom => 14;
         public override string FileExtension => "jpg";
+        public override TimeSpan CacheDuration => TimeSpan.FromDays(100);
 
         public override string GetTileUrl((int Zoom, int X, int Y) tile)
         {

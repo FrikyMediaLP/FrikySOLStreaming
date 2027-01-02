@@ -6,6 +6,13 @@ namespace FrikySOLStreaming
     // One square of imagery at a single zoom. Its rows run north, unlike the provider's Y.
     internal class TileLayer
     {
+        private enum TileState { Pending, NotAvailable, Partial, Opaque }
+
+        private struct Cell
+        {
+            internal TileState State;
+        }
+
         internal readonly int Zoom;
         internal readonly int World;
         internal readonly Material Material;
@@ -15,17 +22,20 @@ namespace FrikySOLStreaming
         internal int Count { get; private set; }
 
         private readonly int tileSize;
+        private readonly bool highResolution;
         private RenderTexture image;
-        private bool[,] ready;
+        private Cell[,] tiles;
         private bool tinted;
 
-        internal TileLayer(int zoom, int tileSize)
+        internal TileLayer(int zoom, int tileSize, int referenceZoom)
         {
             Zoom = zoom;
             World = 1 << zoom;
             this.tileSize = tileSize;
+            highResolution = zoom > referenceZoom;
 
             Material = new Material(Shader.Find("Legacy Shaders/Transparent/Cutout/Diffuse"));
+            if (highResolution) Material.SetFloat("_Cutoff", 0.99f);
             Material.renderQueue = 2450 + zoom;
         }
 
@@ -47,7 +57,7 @@ namespace FrikySOLStreaming
             bool valid = image != null && image.IsCreated();
             if (valid && left == Left && bottom == Bottom && size == Size) return false;
 
-            // Transparent outer pixels keep the cutout shader from stretching the last tile.
+            // Transparent outer pixels keep the shader from stretching the last tile.
             int pixels = size * tileSize + 2;
             var next = RenderTexture.GetTemporary(pixels, pixels, 0, RenderTextureFormat.ARGB32);
             next.wrapMode = TextureWrapMode.Clamp;
@@ -56,7 +66,7 @@ namespace FrikySOLStreaming
             GL.Clear(false, true, Color.clear);
             RenderTexture.active = previous;
 
-            var retained = new bool[size, size];
+            var retained = new Cell[size, size];
             Count = 0;
             if (valid)
             {
@@ -76,10 +86,11 @@ namespace FrikySOLStreaming
                     for (int i = x; i < x + width; i++) {
                         for (int j = y; j < y + height; j++)
                         {
-                            if (!ready[i, j]) continue;
+                            retained[i + dx, j + dy] = tiles[i, j];
 
-                            retained[i + dx, j + dy] = true;
-                            Count++;
+                            if (HasImage(i, j)) {
+                                Count++;
+                            }
                         }
                     }
                 }
@@ -90,24 +101,38 @@ namespace FrikySOLStreaming
             Left = left;
             Bottom = bottom;
             Size = size;
-            ready = retained;
+            tiles = retained;
             image = next;
             Material.mainTexture = image;
             return true;
         }
 
-        internal bool Ready(int x, int y) => ready[x, y];
+        internal bool Ready(int x, int y) => tiles[x, y].State != TileState.Pending;
+
+        internal bool HasImage(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= Size || y >= Size) return false;
+            var state = tiles[x, y].State;
+            return state == TileState.Opaque || state == TileState.Partial;
+        }
 
         internal bool Covers(Vector2 min, Vector2 max)
         {
+            // Bilinear filtering can bring a transparent neighbour into the last tile
+            if (highResolution)
+            {
+                var border = Vector2.one * (0.5f / tileSize);
+                min -= border;
+                max += border;
+            }
+
             if (min.x < 0 || min.y < 0 || max.x > Size || max.y > Size) return false;
-            if (Count == Size * Size) return true;
 
             for (int x = (int)min.x; x < max.x; x++)
             {
                 for (int y = (int)min.y; y < max.y; y++)
                 {
-                    if (!ready[x, y]) return false;
+                    if (tiles[x, y].State != TileState.Opaque) return false;
                 }
             }
 
@@ -132,7 +157,13 @@ namespace FrikySOLStreaming
         {
             int x = (tile.X - Left + World) % World;
             int y = World - 1 - tile.Y - Bottom;
-            if (ready[x, y]) return;
+            if (Ready(x, y)) return;
+
+            if (texture == null)
+            {
+                tiles[x, y].State = TileState.NotAvailable;
+                return;
+            }
 
             var previous = RenderTexture.active;
             var temp = RenderTexture.GetTemporary(tileSize, tileSize, 0, RenderTextureFormat.ARGB32);
@@ -140,7 +171,7 @@ namespace FrikySOLStreaming
             {
                 Graphics.Blit(texture, temp);
                 Graphics.CopyTexture(temp, 0, 0, 0, 0, tileSize, tileSize, image, 0, 0, 1 + x * tileSize, 1 + y * tileSize);
-                ready[x, y] = true;
+                tiles[x, y].State = texture.format == TextureFormat.RGB24 ? TileState.Opaque : TileState.Partial;
                 Count++;
             }
             finally

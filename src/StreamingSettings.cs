@@ -7,6 +7,7 @@ namespace FrikySOLStreaming
     internal class StreamingSettings
     {
         internal bool Enabled = true;
+        internal bool NaipEnabled = true;
         internal static bool DebugEnabled;
 
         // Radii are in tiles on either side of the nearest grid intersection.
@@ -28,6 +29,7 @@ namespace FrikySOLStreaming
                 var config = PluginConfiguration.CreateForType<StreamingSettings>();
                 config.load();
                 Enabled = config.GetValue(nameof(Enabled), Enabled);
+                NaipEnabled = config.GetValue(nameof(NaipEnabled), config.GetValue("UsgsEnabled", NaipEnabled));
                 DebugEnabled = config.GetValue(nameof(DebugEnabled), false);
                 GroundRadius = config.GetValue(nameof(GroundRadius), GroundRadius);
                 MaxRadius = config.GetValue(nameof(MaxRadius), MaxRadius);
@@ -53,6 +55,7 @@ namespace FrikySOLStreaming
             {
                 var config = PluginConfiguration.CreateForType<StreamingSettings>();
                 config.SetValue(nameof(Enabled), Enabled);
+                config.SetValue(nameof(NaipEnabled), NaipEnabled);
                 config.SetValue(nameof(DebugEnabled), DebugEnabled);
                 config.SetValue(nameof(GroundRadius), GroundRadius);
                 config.SetValue(nameof(MaxRadius), MaxRadius);

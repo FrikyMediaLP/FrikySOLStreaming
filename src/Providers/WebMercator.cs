@@ -10,6 +10,7 @@ namespace FrikySOLStreaming
         public abstract string Id { get; }
         public abstract int MaxZoom { get; }
         public abstract string FileExtension { get; }
+        public virtual TimeSpan CacheDuration => TimeSpan.MaxValue;
         public virtual int TileSize => 256;
         public virtual double MinLatitude => -LatitudeLimit;
         public virtual double MaxLatitude => LatitudeLimit;

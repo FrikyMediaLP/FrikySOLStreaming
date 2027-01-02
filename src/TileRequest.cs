@@ -8,8 +8,9 @@ namespace FrikySOLStreaming
         internal readonly WebMercator Provider;
         internal readonly (int Zoom, int X, int Y) Tile;
         internal readonly string Key;
-        internal bool Wanted = true;
+        internal bool Skipped;
         internal bool FlightEnded;
+        internal bool NotAvailable;
         internal float RetryAt;
         internal Task<Texture2D> Texture;
         internal TaskCompletionSource<byte[]> Download;

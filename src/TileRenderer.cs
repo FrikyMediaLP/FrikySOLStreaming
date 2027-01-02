@@ -106,7 +106,7 @@ namespace FrikySOLStreaming
 
                 // Finer layers draw last. A missing tile leaves the coarser imagery visible.
                 properties.SetVector("_MainTex_ST", layer.TextureTransform(offset));
-                Graphics.DrawMesh(cached.Overlay, matrix, layer.Material, quad.gameObject.layer, null, 0, properties, ShadowCastingMode.Off);
+                Graphics.DrawMesh(cached.Overlay, matrix, layer.Material, quad.gameObject.layer, null, 0, properties, ShadowCastingMode.Off, receiveShadows: true);
 
                 if (layer.Covers(min, max)) break;
             }

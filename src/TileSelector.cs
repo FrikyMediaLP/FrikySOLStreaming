@@ -59,7 +59,7 @@ namespace FrikySOLStreaming
             // Skip extra detail if we cross a whole tile in under a second.
             double circumference = 2d * Math.PI * vessel.mainBody.Radius * Math.Cos(vessel.latitude * Math.PI / 180d);
             int zoom = naip.MaxZoom;
-            while (zoom > eox.MaxZoom && circumference / (1 << zoom) < vessel.horizontalSrfSpeed) {
+            while (zoom > eox.MaxZoom && circumference / (1 << zoom) < vessel.horizontalSrfSpeed * TimeWarp.CurrentRate) {
                 zoom--;
             }
 

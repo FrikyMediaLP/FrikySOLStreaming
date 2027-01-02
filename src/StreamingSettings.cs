@@ -9,6 +9,7 @@ namespace FrikySOLStreaming
         internal bool Enabled = true;
         internal bool NaipEnabled = true;
         internal bool EdgeBlending = true;
+        internal bool ColorMatching = true;
         internal static bool DebugEnabled;
 
         // Radii are in tiles on either side of the nearest grid intersection.
@@ -32,6 +33,7 @@ namespace FrikySOLStreaming
                 Enabled = config.GetValue(nameof(Enabled), Enabled);
                 NaipEnabled = config.GetValue(nameof(NaipEnabled), config.GetValue("UsgsEnabled", NaipEnabled));
                 EdgeBlending = config.GetValue(nameof(EdgeBlending), EdgeBlending);
+                ColorMatching = config.GetValue(nameof(ColorMatching), ColorMatching);
                 DebugEnabled = config.GetValue(nameof(DebugEnabled), false);
                 GroundRadius = config.GetValue(nameof(GroundRadius), GroundRadius);
                 MaxRadius = config.GetValue(nameof(MaxRadius), MaxRadius);
@@ -59,6 +61,7 @@ namespace FrikySOLStreaming
                 config.SetValue(nameof(Enabled), Enabled);
                 config.SetValue(nameof(NaipEnabled), NaipEnabled);
                 config.SetValue(nameof(EdgeBlending), EdgeBlending);
+                config.SetValue(nameof(ColorMatching), ColorMatching);
                 config.SetValue(nameof(DebugEnabled), DebugEnabled);
                 config.SetValue(nameof(GroundRadius), GroundRadius);
                 config.SetValue(nameof(MaxRadius), MaxRadius);

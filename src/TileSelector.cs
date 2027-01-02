@@ -220,11 +220,12 @@ namespace FrikySOLStreaming
             // Finish the coarser imagery before using it to blend the next level's edges.
             int baseIndex = layers[0].Zoom - eox.MaxZoom;
             var parent = layers[baseIndex];
+            var reference = settings.ColorMatching ? parent : null;
             for (int i = baseIndex - 1; i >= 0; i--)
             {
                 if (layers[i].Count == 0) continue;
 
-                layers[i].UpdateDisplay(settings.EdgeBlending ? parent : null);
+                layers[i].UpdateDisplay(reference, settings.EdgeBlending ? parent : null);
                 parent = layers[i];
             }
 

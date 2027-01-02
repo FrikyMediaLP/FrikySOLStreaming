@@ -160,7 +160,7 @@ namespace FrikySOLStreaming
 
             int size = request.Provider.TileSize;
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (texture.LoadImage(data, true) && texture.width == size && texture.height == size) return texture;
+            if (texture.LoadImage(data, false) && texture.width == size && texture.height == size) return texture;
 
             UnityEngine.Object.Destroy(texture);
 

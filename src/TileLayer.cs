@@ -11,11 +11,13 @@ namespace FrikySOLStreaming
         private struct Cell
         {
             internal TileState State;
+            internal Color[] Samples;
         }
 
         internal readonly int Zoom;
         internal readonly int World;
         internal readonly Material Material;
+        internal readonly int SamplesPerTile;
         internal int Left { get; private set; }
         internal int Bottom { get; private set; }
         internal int Size { get; private set; }
@@ -28,6 +30,7 @@ namespace FrikySOLStreaming
         private bool tinted;
         private bool displayDirty;
         private int revision;
+        private int referenceRevision;
         private (int Zoom, int Revision) parentVersion;
 
         internal TileLayer(int zoom, int tileSize, int referenceZoom)
@@ -39,6 +42,7 @@ namespace FrikySOLStreaming
             Material = new Material(Shader.Find("Legacy Shaders/Transparent/Cutout/Diffuse"));
 
             // Tile edge blend
+            SamplesPerTile = zoom < referenceZoom ? 0 : 32 >> (zoom - referenceZoom);
             if (zoom > referenceZoom) {
                 blend = new TileEdgeBlend();
             }
@@ -128,14 +132,26 @@ namespace FrikySOLStreaming
             return state == TileState.Opaque || state == TileState.Partial;
         }
 
-        internal void UpdateDisplay(TileLayer parent)
+        internal Color Sample(int x, int y)
+        {
+            int n = SamplesPerTile;
+            if (x < 0 || y < 0 || x >= Size * n || y >= Size * n) return Color.clear;
+
+            var samples = tiles[x / n, y / n].Samples;
+            return samples == null ? Color.clear : samples[y % n * n + x % n];
+        }
+
+        internal void UpdateDisplay(TileLayer reference, TileLayer parent)
         {
             if (blend == null || Count == 0) return;
 
+            if (tinted) reference = null;
+            int colors = reference?.revision ?? -1;
             var edges = (parent?.Zoom ?? -1, parent?.revision ?? -1);
-            if (!displayDirty && parentVersion == edges) return;
+            if (!displayDirty && referenceRevision == colors && parentVersion == edges) return;
 
-            Material.mainTexture = blend.Apply(image, this, parent);
+            Material.mainTexture = blend.Apply(image, this, reference, parent);
+            referenceRevision = colors;
             parentVersion = edges;
             revision++;
             displayDirty = false;
@@ -197,6 +213,9 @@ namespace FrikySOLStreaming
                 Graphics.Blit(texture, temp);
                 Graphics.CopyTexture(temp, 0, 0, 0, 0, tileSize, tileSize, image, 0, 0, 1 + x * tileSize, 1 + y * tileSize);
                 tiles[x, y].State = texture.format == TextureFormat.RGB24 ? TileState.Opaque : TileState.Partial;
+                if (SamplesPerTile > 0) {
+                    tiles[x, y].Samples = TileColorMatch.Sample(texture, SamplesPerTile);
+                }
                 Count++;
                 revision++;
                 displayDirty = true;

@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FrikySOLStreaming
 {
     internal class TileEdgeBlend
     {
+        private readonly Material colorMatch;
         private readonly Material edges;
         private Vector4 parentUV;
         private RenderTexture display;
@@ -14,12 +16,22 @@ namespace FrikySOLStreaming
             if (sprite != null && sprite.isSupported) {
                 edges = new Material(sprite);
             }
+
+            var shader = Shader.Find("Hidden/Internal-Colored");
+            if (shader == null || !shader.isSupported) return;
+
+            colorMatch = new Material(shader);
+            colorMatch.SetInt("_SrcBlend", (int)BlendMode.DstColor);
+            colorMatch.SetInt("_DstBlend", (int)BlendMode.SrcColor);
+            colorMatch.SetInt("_Cull", (int)CullMode.Off);
+            colorMatch.SetInt("_ZWrite", 0);
         }
 
-        internal RenderTexture Apply(RenderTexture image, TileLayer layer, TileLayer parent)
+        internal RenderTexture Apply(RenderTexture image, TileLayer layer, TileLayer reference, TileLayer parent)
         {
+            bool matchColors = colorMatch != null && reference != null && reference.Count > 0 && layer.SamplesPerTile > 0;
             bool blendEdges = edges != null && parent != null && parent.Count > 0;
-            if (!blendEdges)
+            if (!blendEdges && !matchColors)
             {
                 ReleaseDisplay();
                 return image;
@@ -42,6 +54,11 @@ namespace FrikySOLStreaming
                 // Work in tile coordinates, accounting for the one-pixel transparent border.
                 float border = (float)layer.Size / (image.width - 2);
                 GL.LoadPixelMatrix(-border, layer.Size + border, -border, layer.Size + border);
+                if (matchColors && colorMatch.SetPass(0)) {
+                    TileColorMatch.Draw(layer, reference);
+                }
+
+                if (!blendEdges) return display;
 
                 // Sample the same ground on the parent atlas, including its one-pixel border.
                 float scale = (float)parent.World / layer.World;
@@ -108,6 +125,7 @@ namespace FrikySOLStreaming
         internal void Clear()
         {
             ReleaseDisplay();
+            Object.Destroy(colorMatch);
             Object.Destroy(edges);
         }
     }

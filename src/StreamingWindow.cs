@@ -58,6 +58,7 @@ namespace FrikySOLStreaming
 
             // Only resize the layer textures once, when the player applies the changes.
             bool naip = settings.NaipEnabled;
+            bool edgeBlending = settings.EdgeBlending;
             int ground = settings.GroundRadius;
             int max = settings.MaxRadius;
             int scale = settings.AltitudeScaleKm;
@@ -67,6 +68,7 @@ namespace FrikySOLStreaming
             void Apply()
             {
                 settings.NaipEnabled = naip;
+                settings.EdgeBlending = edgeBlending;
                 settings.GroundRadius = ground;
                 settings.MaxRadius = max;
                 settings.AltitudeScaleKm = scale;
@@ -82,6 +84,7 @@ namespace FrikySOLStreaming
                 new DialogGUIHorizontalLayout(false, false,
                     new DialogGUIToggle(() => naip, "Microsoft NAIP", value => naip = value, 215f, 26f),
                     new DialogGUIToggle(() => StreamingSettings.DebugEnabled, "Debug", ToggleDebug, 215f, 26f)),
+                new DialogGUIToggle(() => edgeBlending, "Edge blending", value => edgeBlending = value, 440f, 26f),
                 Slider("Ground radius", "Radius in tiles at sea level and the minimum for every layer.",
                     1, settings.RadiusLimit, () => ground, value => { ground = value; max = Math.Max(max, ground); }, RadiusText),
                 Slider("Maximum radius", "Limits the high-detail radius. Larger areas use more GPU memory.",

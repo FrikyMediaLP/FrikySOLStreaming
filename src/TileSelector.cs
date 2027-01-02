@@ -217,6 +217,17 @@ namespace FrikySOLStreaming
             var vessel = FlightGlobals.fetch?.activeVessel;
             if (vessel?.mainBody?.bodyName != "Earth") return;
 
+            // Finish the coarser imagery before using it to blend the next level's edges.
+            int baseIndex = layers[0].Zoom - eox.MaxZoom;
+            var parent = layers[baseIndex];
+            for (int i = baseIndex - 1; i >= 0; i--)
+            {
+                if (layers[i].Count == 0) continue;
+
+                layers[i].UpdateDisplay(settings.EdgeBlending ? parent : null);
+                parent = layers[i];
+            }
+
             tileRenderer.Draw(vessel, eox, layers, horizon);
         }
 

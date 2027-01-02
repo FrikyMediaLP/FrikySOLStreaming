@@ -22,20 +22,28 @@ namespace FrikySOLStreaming
         internal int Count { get; private set; }
 
         private readonly int tileSize;
-        private readonly bool highResolution;
+        private readonly TileEdgeBlend blend;
         private RenderTexture image;
         private Cell[,] tiles;
         private bool tinted;
+        private bool displayDirty;
+        private int revision;
+        private (int Zoom, int Revision) parentVersion;
 
         internal TileLayer(int zoom, int tileSize, int referenceZoom)
         {
             Zoom = zoom;
             World = 1 << zoom;
             this.tileSize = tileSize;
-            highResolution = zoom > referenceZoom;
 
             Material = new Material(Shader.Find("Legacy Shaders/Transparent/Cutout/Diffuse"));
-            if (highResolution) Material.SetFloat("_Cutoff", 0.99f);
+
+            // Tile edge blend
+            if (zoom > referenceZoom) {
+                blend = new TileEdgeBlend();
+            }
+            if (blend != null) Material.SetFloat("_Cutoff", 0.99f);
+
             Material.renderQueue = 2450 + zoom;
         }
 
@@ -44,6 +52,7 @@ namespace FrikySOLStreaming
             if (tinted == enabled) return;
 
             tinted = enabled;
+            displayDirty = true;
 
             // Spread neighbouring zoom levels around the color wheel.
             Material.color = enabled ? Color.HSVToRGB(Mathf.Repeat(Zoom * 0.38f, 1f), 0.7f, 1f) : Color.white;
@@ -104,6 +113,9 @@ namespace FrikySOLStreaming
             tiles = retained;
             image = next;
             Material.mainTexture = image;
+            revision++;
+            displayDirty = true;
+
             return true;
         }
 
@@ -116,10 +128,23 @@ namespace FrikySOLStreaming
             return state == TileState.Opaque || state == TileState.Partial;
         }
 
+        internal void UpdateDisplay(TileLayer parent)
+        {
+            if (blend == null || Count == 0) return;
+
+            var edges = (parent?.Zoom ?? -1, parent?.revision ?? -1);
+            if (!displayDirty && parentVersion == edges) return;
+
+            Material.mainTexture = blend.Apply(image, this, parent);
+            parentVersion = edges;
+            revision++;
+            displayDirty = false;
+        }
+
         internal bool Covers(Vector2 min, Vector2 max)
         {
             // Bilinear filtering can bring a transparent neighbour into the last tile
-            if (highResolution)
+            if (blend != null)
             {
                 var border = Vector2.one * (0.5f / tileSize);
                 min -= border;
@@ -173,6 +198,8 @@ namespace FrikySOLStreaming
                 Graphics.CopyTexture(temp, 0, 0, 0, 0, tileSize, tileSize, image, 0, 0, 1 + x * tileSize, 1 + y * tileSize);
                 tiles[x, y].State = texture.format == TextureFormat.RGB24 ? TileState.Opaque : TileState.Partial;
                 Count++;
+                revision++;
+                displayDirty = true;
             }
             finally
             {
@@ -183,6 +210,7 @@ namespace FrikySOLStreaming
 
         internal void Clear()
         {
+            blend?.Clear();
             if (image != null) RenderTexture.ReleaseTemporary(image);
             UnityEngine.Object.Destroy(Material);
         }
